@@ -29,7 +29,7 @@ plt.style.use('fivethirtyeight')
 
 # %%
 # Load the single dataset
-df = pd.read_csv('../data/raw/funding_data.csv')
+df = pd.read_csv('../data/raw/Indian_startups_funding.csv')
 
 print("Shape of the dataset:", df.shape)
 df.head()
@@ -40,55 +40,43 @@ df.info()
 # %% [markdown]
 # ## 2. Data Cleaning (The 80/20 Core Task)
 #
-# This is the most critical step. We'll standardize column names and clean the key fields.
+# **(REVISED)** This is the most critical step. We'll standardize column names from your specific file.
 
 # %%
-# **(CHANGE)** Standardize new column names to a consistent format
+# **(REVISED)** Standardize the column names from your CSV to a consistent format
 df.rename(columns={
-    'Date': 'date',
-    'Startup Name': 'company',
-    'Industry Vertical': 'sector',
-    'Sub-Vertical': 'sub_sector',
-    'City  Location': 'city',
-    'Investors Name': 'investors',
-    'InvestmentnType': 'stage',
-    'Amount in USD': 'amount_usd',
+    'startup': 'company',
+    'vertical': 'sector',
+    'round': 'stage',
+    # 'city', 'investors', and 'year' are already named correctly
 }, inplace=True)
 
-# Drop the Sr No column as it's just an index
-df.drop(columns=['Sr No'], inplace=True)
+# Drop unnecessary columns
+if 'Unnamed: 0' in df.columns:
+    df.drop(columns=['Unnamed: 0', 'Sr No', 'state'], inplace=True)
 
 
 # %% [markdown]
 # ### 2.1. Cleaning the 'Amount' Column
 #
-# **(CHANGE)** The `amount_usd` column is much cleaner. We just need to remove commas and convert it to a numeric type. Then we'll convert it to INR Crores for our analysis.
+# **(REVISED)** The `amount` column in your file is already a number (float). We will assume this amount is in INR and convert it to Crores for consistency with the analysis.
 #
-# **Assumption:** 1 USD = 75 INR
+# **Assumption:** The 'amount' column is in INR.
 
 # %%
-# Clean the amount_usd column by removing commas and converting to numeric
-df['amount_usd_clean'] = pd.to_numeric(df['amount_usd'].astype(str).str.replace(',', ''), errors='coerce')
-
-# Convert USD to INR Crores
 # 1 Crore = 10,000,000
-df['amount_in_crores'] = (df['amount_usd_clean'] * 75) / 10**7
+# We also handle potential missing values in the amount column
+df['amount_in_crores'] = pd.to_numeric(df['amount'], errors='coerce') / 10**7
 
-df[['amount_usd', 'amount_in_crores']].sample(5)
+df[['amount', 'amount_in_crores']].sample(5)
 
 # %% [markdown]
 # ### 2.2. Cleaning 'Date' and Creating Time Features
+#
+# **(REVISED)** Your dataset does not have a specific 'date' column, but it does have a 'year' column, which is perfect for our analysis. We will proceed using the 'year' column, so no date parsing is needed. We will also add dummy 'date', 'month', and 'quarter' columns for compatibility with the rest of the script.
 
 # %%
-# The date column has multiple formats, let's standardize it.
-# Some dates might be invalid, so we use `errors='coerce'`.
-df['date'] = pd.to_datetime(df['date'], errors='coerce')
-
-# Drop rows where date could not be parsed
-df.dropna(subset=['date'], inplace=True)
-
-# Create Year, Month, and Quarter
-df['year'] = df['date'].dt.year
+df['date'] = pd.to_datetime(df['year'], format='%Y')
 df['month'] = df['date'].dt.month_name()
 df['quarter'] = df['date'].dt.quarter
 
@@ -97,6 +85,8 @@ df[['date', 'year', 'month']].head()
 
 # %% [markdown]
 # ### 2.3. Standardizing Categorical Data (City & Sector)
+#
+# This section should work correctly now that the columns are renamed.
 
 # %%
 # Clean city names
@@ -142,7 +132,6 @@ final_df = df[[
 
 print("Shape of the cleaned dataset:", final_df.shape)
 final_df.isnull().sum()
-
 # %% [markdown]
 # ## 3. Exploratory Data Analysis (Visualizations)
 #
