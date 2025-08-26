@@ -4,7 +4,7 @@ This project performs a comprehensive Exploratory Data Analysis (EDA) on the fun
 
 ## 🚀 Live Demo
 
-[Link to the deployed Streamlit Dashboard will go here]
+[**Click here to view the live dashboard!**](https://krishshah1519-funding-data-analysis-appstreamlit-app-vyu2ek.streamlit.app/)
 
 ## 📋 Table of Contents
 
