@@ -1,10 +1,10 @@
 # %% [markdown]
-# # Indian Startup Funding EDA (2018-2021)
+# # Indian Startup Funding EDA (Analysis with Updated Dataset)
 #
-# This notebook performs a comprehensive Exploratory Data Analysis on the Indian startup ecosystem funding data.
+# This notebook performs a comprehensive EDA on the Indian startup ecosystem funding data.
 #
 # **Objectives:**
-# 1.  Load and merge datasets from multiple years.
+# 1.  Load the dataset.
 # 2.  Clean and preprocess the data, focusing on funding amounts, dates, and categorical features.
 # 3.  Visualize key trends in funding over time, by sector, and by city.
 # 4.  Identify top investors and understand investment stage distributions.
@@ -16,7 +16,6 @@ import numpy as np
 import matplotlib.pyplot as plt
 import seaborn as sns
 import plotly.express as px
-import glob  # For finding files
 import re
 
 # Set plotting styles
@@ -26,22 +25,13 @@ plt.style.use('fivethirtyeight')
 # %% [markdown]
 # ## 1. Data Loading and Initial Inspection
 #
-# We'll load all CSV files from the `data/raw` directory and concatenate them into a single DataFrame. The dataset seems to be split into files from 2018 onwards, which we'll handle.
+# **(CHANGE)** We now load a single CSV file. Make sure `funding_data.csv` is in your `data/raw` folder.
 
 # %%
-# Load all datasets and combine them
-path = '../data/raw/'
-all_files = glob.glob(path + "*.csv")
+# Load the single dataset
+df = pd.read_csv('../data/raw/funding_data.csv')
 
-li = []
-
-for filename in all_files:
-    df = pd.read_csv(filename)
-    li.append(df)
-
-df = pd.concat(li, axis=0, ignore_index=True)
-
-print("Shape of the combined dataset:", df.shape)
+print("Shape of the dataset:", df.shape)
 df.head()
 
 # %%
@@ -50,57 +40,41 @@ df.info()
 # %% [markdown]
 # ## 2. Data Cleaning (The 80/20 Core Task)
 #
-# This is the most critical step. Cleaning the `Amount` column and standardizing categorical data will enable 80% of our analysis.
+# This is the most critical step. We'll standardize column names and clean the key fields.
 
 # %%
-# Standardize column names to snake_case
-df.columns = df.columns.str.lower().str.replace(' ', '_').str.replace(' disguised', '')
+# **(CHANGE)** Standardize new column names to a consistent format
+df.rename(columns={
+    'Date': 'date',
+    'Startup Name': 'company',
+    'Industry Vertical': 'sector',
+    'Sub-Vertical': 'sub_sector',
+    'City  Location': 'city',
+    'Investors Name': 'investors',
+    'InvestmentnType': 'stage',
+    'Amount in USD': 'amount_usd',
+}, inplace=True)
+
+# Drop the Sr No column as it's just an index
+df.drop(columns=['Sr No'], inplace=True)
 
 
 # %% [markdown]
 # ### 2.1. Cleaning the 'Amount' Column
 #
-# The `amount` column is messy. It contains values in USD, INR, with commas, and text like "undisclosed". We will create a function to convert everything to a standard unit (INR Crores).
+# **(CHANGE)** The `amount_usd` column is much cleaner. We just need to remove commas and convert it to a numeric type. Then we'll convert it to INR Crores for our analysis.
 #
-# **Assumptions:**
-# - 1 USD = 75 INR
-# - We'll convert the final amount to Crores for better readability.
+# **Assumption:** 1 USD = 75 INR
 
 # %%
-def clean_amount(amount):
-    """
-    Cleans and converts the funding amount to INR Crores.
-    Handles: $, Crores, Lakhs, commas, and undisclosed values.
-    """
-    if isinstance(amount, str):
-        amount = amount.lower()
-        amount = amount.replace(',', '')
-        amount = amount.replace('+', '')
+# Clean the amount_usd column by removing commas and converting to numeric
+df['amount_usd_clean'] = pd.to_numeric(df['amount_usd'].astype(str).str.replace(',', ''), errors='coerce')
 
-        if 'undisclosed' in amount or 'nan' in amount:
-            return np.nan
+# Convert USD to INR Crores
+# 1 Crore = 10,000,000
+df['amount_in_crores'] = (df['amount_usd_clean'] * 75) / 10**7
 
-        if '$' in amount:
-            value = float(re.findall(r'(\d+\.?\d*)', amount)[0])
-            return (value * 75) / 10 ** 7  # Convert USD to INR Crores
-        elif 'cr' in amount:
-            value = float(re.findall(r'(\d+\.?\d*)', amount)[0])
-            return value  # Already in Crores
-        elif 'lakh' in amount:
-            value = float(re.findall(r'(\d+\.?\d*)', amount)[0])
-            return value / 100  # Convert Lakhs to Crores
-
-    try:
-        # For numeric values, assume they are in INR and convert to Crores
-        return float(amount) / 10 ** 7
-    except (ValueError, TypeError):
-        return np.nan
-
-
-# Apply the cleaning function
-df['amount_in_crores'] = df['amount'].apply(clean_amount)
-
-df[['amount', 'amount_in_crores']].sample(10)
+df[['amount_usd', 'amount_in_crores']].sample(5)
 
 # %% [markdown]
 # ### 2.2. Cleaning 'Date' and Creating Time Features
@@ -120,15 +94,13 @@ df['quarter'] = df['date'].dt.quarter
 
 df[['date', 'year', 'month']].head()
 
+
 # %% [markdown]
 # ### 2.3. Standardizing Categorical Data (City & Sector)
 
 # %%
-# Clean the 'headquarter' / 'hq' column (whichever exists)
-city_col = 'headquarter' if 'headquarter' in df.columns else 'hq'
-
-# Unify city names
-df[city_col] = df[city_col].str.strip().str.title()
+# Clean city names
+df['city'] = df['city'].str.strip().str.title()
 city_map = {
     'Bangalore': 'Bengaluru',
     'New Delhi': 'Delhi-NCR',
@@ -137,9 +109,9 @@ city_map = {
     'Noida': 'Delhi-NCR',
     'Gurugram': 'Delhi-NCR'
 }
-df['city'] = df[city_col].replace(city_map)
+df['city'] = df['city'].replace(city_map)
 
-# Clean the 'sector' column
+# Clean sector names
 df['sector'] = df['sector'].str.strip().str.title()
 sector_map = {
     'Edtech': 'Ed-Tech',
@@ -151,24 +123,22 @@ sector_map = {
 }
 df['sector'] = df['sector'].replace(sector_map)
 
+
 # %% [markdown]
 # ### 2.4. Handling Missing Values and Final Touches
 
 # %%
 # Drop rows that are fundamentally unusable for our analysis
-# We need at least the company name, sector, and funding amount.
-df.dropna(subset=['company/brand', 'sector', 'amount_in_crores'], inplace=True)
+df.dropna(subset=['company', 'sector', 'amount_in_crores'], inplace=True)
 
 # Split multiple investors into a list
 df['investors'] = df['investors'].fillna('Unknown').str.split(', ')
 
 # Create a final clean DataFrame
 final_df = df[[
-    'date', 'year', 'month', 'quarter', 'company/brand', 'sector',
+    'date', 'year', 'month', 'quarter', 'company', 'sector',
     'city', 'stage', 'amount_in_crores', 'investors'
 ]].copy()
-
-final_df.rename(columns={'company/brand': 'company'}, inplace=True)
 
 print("Shape of the cleaned dataset:", final_df.shape)
 final_df.isnull().sum()
@@ -176,12 +146,10 @@ final_df.isnull().sum()
 # %% [markdown]
 # ## 3. Exploratory Data Analysis (Visualizations)
 #
-# Now we can derive insights from our cleaned data.
+# The visualization code from here on remains the same as it operates on our standardized `final_df`.
 
 # %% [markdown]
 # ### 3.1. Total Funding Over The Years
-#
-# How has the funding landscape evolved?
 
 # %%
 yearly_funding = final_df.groupby('year')['amount_in_crores'].sum().reset_index()
@@ -199,25 +167,14 @@ fig.show()
 
 # %% [markdown]
 # ### 3.2. Top Sectors by Funding
-#
-# Which sectors attract the most investment?
 
 # %%
-# To make the chart readable, we'll group smaller sectors into 'Other'
 top_n = 10
 sector_funding = final_df.groupby('sector')['amount_in_crores'].sum().sort_values(ascending=False)
-top_sectors = sector_funding.head(top_n)
-
-# Create a consolidated dataframe
-top_sectors_df = top_sectors.reset_index()
-other_funding = pd.DataFrame({
-    'sector': ['Other'],
-    'amount_in_crores': [sector_funding.iloc[top_n:].sum()]
-})
-sector_plot_df = pd.concat([top_sectors_df, other_funding], ignore_index=True)
+top_sectors = sector_funding.head(top_n).reset_index()
 
 fig = px.bar(
-    sector_plot_df,
+    top_sectors,
     x='sector',
     y='amount_in_crores',
     title=f'Top {top_n} Sectors by Funding',
@@ -227,10 +184,9 @@ fig = px.bar(
 fig.update_layout(xaxis_title="", showlegend=False)
 fig.show()
 
+
 # %% [markdown]
 # ### 3.3. Funding Distribution by City and Year (Heatmap)
-#
-# Where is the funding concentrated geographically?
 
 # %%
 top_cities = final_df['city'].value_counts().nlargest(10).index
@@ -256,45 +212,14 @@ plt.ylabel('City')
 plt.show()
 
 # %% [markdown]
-# ### 3.4. Funding by Investment Stage
-#
-# Are investors focusing on early-stage or late-stage deals?
+# ### 3.4. Top Investors (by Deal Count)
 
 # %%
-# Clean up stage names
-stage_map = {
-    'Seed Round': 'Seed',
-    'Seed funding': 'Seed',
-    'Pre-series A': 'Pre-Series A'
-}
-final_df['stage'] = final_df['stage'].replace(stage_map)
-top_stages = final_df['stage'].value_counts().nlargest(10).index
-
-stage_funding = final_df[final_df['stage'].isin(top_stages)].groupby('stage')['amount_in_crores'].sum().sort_values(
-    ascending=False)
-
-fig = px.bar(
-    stage_funding,
-    title='Funding by Investment Stage',
-    labels={'value': 'Total Funding (INR Crores)', 'stage': 'Stage'},
-    color=stage_funding.index
-)
-fig.update_layout(xaxis_title="", showlegend=False)
-fig.show()
-
-# %% [markdown]
-# ### 3.5. Top Investors (by Deal Count and Amount)
-#
-# Who are the most active investors?
-
-# %%
-# Explode the investors list to count each one individually
 investors_df = final_df.explode('investors')
 investors_df['investors'] = investors_df['investors'].str.strip()
-investors_df = investors_df[investors_df['investors'] != 'Unknown']
-investors_df = investors_df[investors_df['investors'] != '']
+# Filter out "undisclosed" and blank investors
+investors_df = investors_df[~investors_df['investors'].str.lower().isin(['undisclosed investors', 'unknown', ''])]
 
-# Top 10 by deal count
 top_investors_by_count = investors_df['investors'].value_counts().nlargest(10)
 
 fig = px.bar(
@@ -303,13 +228,11 @@ fig = px.bar(
     title='Top 10 Investors by Number of Deals',
     labels={'value': 'Number of Deals', 'index': 'Investor'}
 )
-fig.update_layout(yaxis={'categoryorder': 'total ascending'})
+fig.update_layout(yaxis={'categoryorder':'total ascending'})
 fig.show()
 
 # %% [markdown]
 # ## 4. Save Cleaned Data
-#
-# Finally, save the processed DataFrame for future use, like in our Streamlit dashboard.
 
 # %%
 output_path = '../data/processed/funding_clean.csv'
